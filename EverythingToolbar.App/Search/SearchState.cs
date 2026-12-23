@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using EverythingToolbar.App.Helpers;
 using EverythingToolbar.Core.Data;
 using EverythingToolbar.Core.Search;
 
@@ -225,6 +227,55 @@ namespace EverythingToolbar.App.Search
                 IsRegExEnabled,
                 IsHideResultOmissions
             );
+        }
+
+        // Characters with a meaning in Everything's search syntax. Such searches are sent as typed.
+        private static readonly char[] SyntaxCharacters = ['<', '>', '|', '!', '"', ':', '*', '?', '\\'];
+
+        // Places full of files that programs keep for themselves.
+        private const string InternalFiles =
+            "<\"\\Windows\\\" | \"\\Program Files\" | \"\\ProgramData\\\" | \"\\AppData\\\" | \"\\node_modules\\\""
+            + " | \"\\site-packages\\\" | \"\\$\" | \"\\.\">";
+
+        private static readonly string Apps =
+            "<ext:lnk;url;appref-ms <"
+            + $"\"{Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)}\\\""
+            + $" | \"{Environment.GetFolderPath(Environment.SpecialFolder.Programs)}\\\""
+            + $" | \"{ConfigPaths.GetStoreAppsDirectory()}\\\">>";
+
+        /// <summary>
+        /// Splits the search into groups that are listed one after the other: apps, names starting with the
+        /// search term, other names and finally program internals. Together they hold every result exactly once.
+        /// Only applies to the most-used-first order, any other order is what the user asked to see.
+        /// </summary>
+        public IReadOnlyList<SearchQuery> BuildSearchGroups()
+        {
+            var query = BuildSearchQuery();
+            var term = SearchTerm.Trim();
+            if (
+                query
+                    is not {
+                        SortBy: SortBy.RunCount,
+                        SortDescending: true,
+                        MatchPath: false,
+                        MatchWholeWord: false,
+                        UseRegex: false
+                    }
+                || term.Length == 0
+                || term.IndexOfAny(SyntaxCharacters) >= 0
+            )
+                return [query];
+
+            // Everything evaluates terms in order, so the cheapest one comes first.
+            var startsWith = $"startwith:\"{term}\"";
+            var all = $"<{query.SearchText}>";
+            return
+            [
+                query with { SearchText = $"{Apps} {all}" },
+                query with { SearchText = $"{startsWith} {all} !{InternalFiles} !{Apps}" },
+                query with { SearchText = $"{all} !{InternalFiles} !{startsWith} !{Apps}" },
+                query with { SearchText = $"{all} {InternalFiles} !{Apps}" },
+            ];
         }
 
         private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)

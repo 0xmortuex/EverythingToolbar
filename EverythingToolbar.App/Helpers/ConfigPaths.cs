@@ -12,5 +12,7 @@ namespace EverythingToolbar.App.Helpers
                 "EverythingToolbar"
             );
         }
+
+        public static string GetStoreAppsDirectory() => Path.Combine(GetConfigDirectory(), "Store Apps");
     }
 }

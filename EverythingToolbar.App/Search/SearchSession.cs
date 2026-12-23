@@ -205,7 +205,12 @@ namespace EverythingToolbar.App.Search
                 return;
             }
 
-            var newProvider = new EverythingItemsProvider(_everythingClient, _searchState.BuildSearchQuery());
+            var newProvider = new EverythingItemsProvider(
+                _everythingClient,
+                _searchState.BuildSearchQuery(),
+                _searchState.BuildSearchGroups(),
+                _searchState.SearchTerm
+            );
 
             if (_collection == null)
             {

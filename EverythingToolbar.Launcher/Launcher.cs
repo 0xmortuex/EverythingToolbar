@@ -75,6 +75,7 @@ namespace EverythingToolbar.Launcher
                 }
 
                 StartToggleListener();
+                StoreAppShortcuts.UpdateInBackground();
 
                 _settings.PropertyChanged += async (_, e) =>
                 {
