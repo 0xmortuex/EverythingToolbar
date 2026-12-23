@@ -587,8 +587,8 @@ namespace EverythingToolbar
             int taskbarHeight
         )
         {
-            // "Left" alignment is only offered on a centered taskbar, where the box sits in the empty
-            // area to the left of the centered cluster; every other case fills the space to its right.
+            // "Left" alignment is only offered on a centered taskbar, where the box sits directly to the
+            // left of the centered cluster; every other case fills the space to its right.
             bool leftOnCentered = _settings.TaskbarWindowAlignment == "Left" && _windowsPolicy.IsTaskbarCenterAligned();
 
             // The gap runs from the cluster edge to the nearest obstacle beyond it, falling back to the
@@ -633,12 +633,7 @@ namespace EverythingToolbar
             if (!leftOnCentered)
                 _lastGapLeft = gapLeft;
 
-            return new WidgetBounds(
-                leftOnCentered ? gapLeft : gapRight - width,
-                (taskbarHeight - height) / 2,
-                width,
-                height
-            );
+            return new WidgetBounds(gapRight - width, (taskbarHeight - height) / 2, width, height);
         }
 
         private WidgetBounds? CalculateBoundsVertical(
