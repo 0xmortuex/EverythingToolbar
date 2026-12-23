@@ -18,6 +18,8 @@ namespace EverythingToolbar.App.Search
 
         private VirtualizingCollection<SearchResult>? _collection;
         private bool _started;
+        private bool _isAwaitingResults;
+        private Action? _onResultsArrived;
 
         public SearchSession(SearchState searchState, IEverythingClient everythingClient, ISettings settings)
         {
@@ -61,6 +63,32 @@ namespace EverythingToolbar.App.Search
         }
 
         public void ClearSelection() => SelectedIndex = -1;
+
+        /// <summary>
+        /// While the list still shows the previous search, keeps the action until the new results are in.
+        /// Another search discards it. Returns false if the results are already up to date.
+        /// </summary>
+        public bool TryDeferUntilResultsArrive(Action action)
+        {
+            if (!_isAwaitingResults)
+                return false;
+
+            _onResultsArrived = action;
+            return true;
+        }
+
+        public void CancelDeferred() => _onResultsArrived = null;
+
+        private void CompleteAwaitedResults()
+        {
+            if (!_isAwaitingResults || (TotalCount > 0 && _collection is { IsFirstPageAvailable: false }))
+                return;
+
+            _isAwaitingResults = false;
+            var action = _onResultsArrived;
+            _onResultsArrived = null;
+            action?.Invoke();
+        }
 
         public void MoveDown()
         {
@@ -162,9 +190,13 @@ namespace EverythingToolbar.App.Search
             if (!_started)
                 return;
 
+            _onResultsArrived = null;
+            _isAwaitingResults = true;
+
             if (_settings.IsHideEmptySearchResults && string.IsNullOrEmpty(_searchState.SearchTerm))
             {
                 ReleaseCollection();
+                _isAwaitingResults = false;
                 TotalCount = 0;
                 ClearSelection();
                 OnPropertyChanged(nameof(Results));
@@ -195,6 +227,8 @@ namespace EverythingToolbar.App.Search
             {
                 if (e.NewStartingIndex == SelectedIndex)
                     OnPropertyChanged(nameof(SelectedResult));
+
+                CompleteAwaitedResults();
                 return;
             }
 
@@ -205,6 +239,7 @@ namespace EverythingToolbar.App.Search
             OnPropertyChanged(nameof(TotalCount));
             OnPropertyChanged(nameof(SelectedResult));
             ResultsReset?.Invoke();
+            CompleteAwaitedResults();
         }
 
         private void OnCollectionPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -37,6 +37,8 @@ namespace EverythingToolbar.Services
 
         public bool IsIconMode => _structuralIconMode || _temporaryPopupMode;
 
+        public bool IsOpen => _state == WindowState.Visible;
+
         private SearchWindow Window
         {
             get

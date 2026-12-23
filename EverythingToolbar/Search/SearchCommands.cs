@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Windows.Input;
+using System.Windows.Threading;
 using EverythingToolbar.Core.Data;
 
 namespace EverythingToolbar.Search
@@ -28,21 +29,15 @@ namespace EverythingToolbar.Search
             _controller = controller;
             _settings = settings;
             _searchState = searchState;
+
+            _controller.Hiding += (_, _) => _session.CancelDeferred();
         }
 
         public bool TranslateResultsGesture(Key key, Key systemKey, ModifierKeys modifiers, bool fromSearchBox)
         {
             if (key == Key.Enter && modifiers == ModifierKeys.None)
             {
-                if (_session.SelectedResult == null)
-                {
-                    _session.MoveDown();
-                    SyncFocusToSelection();
-                }
-                else
-                {
-                    OpenSelected();
-                }
+                OpenSelectedOrMoveDown();
                 return true;
             }
             if (key == Key.Enter && modifiers == ModifierKeys.Control)
@@ -126,6 +121,36 @@ namespace EverythingToolbar.Search
 
             SyncFocusToSelection();
             return true;
+        }
+
+        private void OpenSelectedOrMoveDown()
+        {
+            // A held Enter would open the result again while the window is closing
+            if (!_controller.IsOpen)
+                return;
+
+            // Typing fast, Enter can come before the results. Loading them can also drop the selection.
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            if (
+                _session.TryDeferUntilResultsArrive(() =>
+                    dispatcher.BeginInvoke(() =>
+                    {
+                        _session.AutoSelect();
+                        OpenSelectedOrMoveDown();
+                    })
+                )
+            )
+                return;
+
+            if (_session.SelectedResult == null)
+            {
+                _session.MoveDown();
+                SyncFocusToSelection();
+            }
+            else
+            {
+                OpenSelected();
+            }
         }
 
         private static bool CanArrowNavigate(ModifierKeys modifiers, bool fromSearchBox) =>

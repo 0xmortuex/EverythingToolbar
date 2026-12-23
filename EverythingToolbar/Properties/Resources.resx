@@ -804,4 +804,19 @@
   <data name="SettingsResults" xml:space="preserve">
     <value>Results</value>
   </data>
+  <data name="PowerMenu" xml:space="preserve">
+    <value>Power</value>
+  </data>
+  <data name="PowerLock" xml:space="preserve">
+    <value>Lock</value>
+  </data>
+  <data name="PowerSleep" xml:space="preserve">
+    <value>Sleep</value>
+  </data>
+  <data name="PowerRestart" xml:space="preserve">
+    <value>Restart</value>
+  </data>
+  <data name="PowerShutDown" xml:space="preserve">
+    <value>Shut down</value>
+  </data>
 </root>

@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using System.Threading;
 using System.Windows.Threading;
 using NLog;
 using Windows.Win32;
@@ -18,6 +20,12 @@ namespace EverythingToolbar.Services
 
         private readonly Queue<RecordedKey> _recordedInputs = new();
         private readonly LowLevelKeyboardHook _keyboardHook;
+        private readonly LowLevelKeyboardHook _windowsKeyHook;
+        private int _loneWindowsKey; // Only used on the Windows key hook thread
+
+        // Set while a Windows key tap is opening the search window. Keys are held back until this time at most,
+        // so a busy UI thread can never block the keyboard for longer.
+        private long _windowsKeyDeadline;
         private WINEVENTPROC? _focusedWindowChangedCallback;
         private HWINEVENTHOOK _focusedWindowChangedHookId;
 
@@ -32,14 +40,20 @@ namespace EverythingToolbar.Services
         private readonly SearchWindowController _controller;
         private Action? _showSearchUi;
 
+        private const int VkLwin = 0x5B;
+        private const int VkRwin = 0x5C;
+        private const byte VkUnassigned = 0xE8;
+        private const uint KeyeventFExtendedkey = 0x0001;
         private const uint KeyeventFKeyup = 0x0002;
         private const uint WmClose = 0x0010;
+        private const int WindowsKeyTimeoutMs = 1000;
 
         public StartMenuSearchInterceptor(ISettings settings, SearchWindowController controller)
         {
             _settings = settings;
             _controller = controller;
             _keyboardHook = new LowLevelKeyboardHook(OnKeyEvent);
+            _windowsKeyHook = new LowLevelKeyboardHook(OnWindowsKeyEvent);
             _cleanupTimer.Tick += OnCleanupTimerElapsed;
             _settings.PropertyChanged += OnSettingsChanged;
         }
@@ -92,6 +106,7 @@ namespace EverythingToolbar.Services
                 0
             );
             CancelCleanupTimer();
+            _windowsKeyHook.Install();
         }
 
         private void DisableHook()
@@ -99,6 +114,7 @@ namespace EverythingToolbar.Services
             PInvoke.UnhookWinEvent(_focusedWindowChangedHookId);
             _focusedWindowChangedHookId = default;
             _focusedWindowChangedCallback = null;
+            _windowsKeyHook.Uninstall();
             ResetHandoverState();
         }
 
@@ -140,21 +156,33 @@ namespace EverythingToolbar.Services
 
                 HookStartMenuInput();
                 CancelCleanupTimer();
+
+                // Windows silently removes a hook that responds too slowly. Start being open can mean that.
+                _windowsKeyHook.Uninstall();
+                _windowsKeyHook.Install();
             }
             else
             {
                 bool wasIntercepting;
+                bool isOpeningFromWindowsKey;
                 lock (_stateLock)
+                {
                     wasIntercepting = _isInterceptingKeys;
-
-                if (wasIntercepting)
-                {
-                    TriggerSearchWindow();
-                    StartCleanupTimer();
+                    isOpeningFromWindowsKey = _windowsKeyDeadline != 0;
                 }
-                else
+
+                // OpenFromWindowsKey shows the window itself. Showing it again could undo a second tap.
+                if (!isOpeningFromWindowsKey)
                 {
-                    UnhookStartMenuInput();
+                    if (wasIntercepting)
+                    {
+                        TriggerSearchWindow();
+                        StartCleanupTimer();
+                    }
+                    else
+                    {
+                        UnhookStartMenuInput();
+                    }
                 }
 
                 lock (_stateLock)
@@ -167,18 +195,27 @@ namespace EverythingToolbar.Services
             // Called on the keyboard hook thread
             lock (_stateLock)
             {
-                if (_isNativeSearchActive)
-                    return false;
-
-                // Check for exception key (LALT)
-                if (vk == 0xA4)
+                if (_windowsKeyDeadline != 0)
                 {
-                    _isNativeSearchActive = true;
-                    return false;
+                    // Any app can have the focus here, so hold back Enter, Esc and the like as well
+                    if (Environment.TickCount64 > _windowsKeyDeadline || !IsTypingKey(vk))
+                        return false;
                 }
+                else
+                {
+                    if (_isNativeSearchActive)
+                        return false;
 
-                if (!IsPrintableKey(vk))
-                    return false;
+                    // Check for exception key (LALT)
+                    if (vk == 0xA4)
+                    {
+                        _isNativeSearchActive = true;
+                        return false;
+                    }
+
+                    if (!IsPrintableKey(vk))
+                        return false;
+                }
 
                 // Queue keypress for replay in EverythingToolbar
                 _isInterceptingKeys = true;
@@ -188,6 +225,84 @@ namespace EverythingToolbar.Services
 
                 return true;
             }
+        }
+
+        private bool OnWindowsKeyEvent(int vk, bool isDown, bool isInjected)
+        {
+            // Called on the Windows key hook thread
+
+            // Keys typed while the recording hook is not installed yet
+            if (Volatile.Read(ref _windowsKeyDeadline) != 0 && OnKeyEvent(vk, isDown, isInjected))
+                return true;
+
+            if (isDown)
+            {
+                _loneWindowsKey = vk is VkLwin or VkRwin && !IsModifierHeld() ? vk : 0;
+                return false;
+            }
+
+            if (_loneWindowsKey == 0 || vk != _loneWindowsKey)
+                return false;
+
+            _loneWindowsKey = 0;
+
+            // Windows opens Start when the Windows key is released with no other key pressed in between,
+            // so release it again after an unassigned key.
+            NativeMethods.SendKeybdEvent(VkUnassigned, 0, 0, IntPtr.Zero);
+            NativeMethods.SendKeybdEvent(VkUnassigned, 0, KeyeventFKeyup, IntPtr.Zero);
+            NativeMethods.SendKeybdEvent((byte)vk, 0, KeyeventFExtendedkey | KeyeventFKeyup, IntPtr.Zero);
+
+            if (_controller.IsOpen)
+            {
+                _controller.Dismiss();
+                return true;
+            }
+
+            lock (_stateLock)
+                _windowsKeyDeadline = Environment.TickCount64 + WindowsKeyTimeoutMs;
+
+            _dispatcher.BeginInvoke(OpenFromWindowsKey, DispatcherPriority.Input);
+            return true;
+        }
+
+        // Everything except modifiers, the unassigned key above and shortcuts such as Win+E or Alt+Tab
+        private static bool IsTypingKey(int vk) =>
+            vk is not (>= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or VkLwin or VkRwin or VkUnassigned)
+            && PInvoke.GetAsyncKeyState(0x11) >= 0
+            && PInvoke.GetAsyncKeyState(0x12) >= 0
+            && PInvoke.GetAsyncKeyState(VkLwin) >= 0
+            && PInvoke.GetAsyncKeyState(VkRwin) >= 0;
+
+        // Shift, Ctrl or Alt
+        private static bool IsModifierHeld() =>
+            PInvoke.GetAsyncKeyState(0x10) < 0
+            || PInvoke.GetAsyncKeyState(0x11) < 0
+            || PInvoke.GetAsyncKeyState(0x12) < 0;
+
+        private void OpenFromWindowsKey()
+        {
+            // A second tap can arrive before the first one has opened the window
+            if (_controller.IsOpen)
+            {
+                ResetHandoverState();
+                _controller.Dismiss();
+                return;
+            }
+
+            lock (_stateLock)
+            {
+                if (_windowsKeyDeadline == 0)
+                    return;
+
+                _windowsKeyDeadline = Environment.TickCount64 + WindowsKeyTimeoutMs;
+                _isInterceptingKeys = true;
+            }
+
+            // Record what is typed until the search box has focus
+            HookStartMenuInput();
+            StartCleanupTimer();
+            // Not queued: a second tap already in the queue has to find the window open
+            TriggerSearchWindow(immediately: true);
         }
 
         private static bool IsPrintableKey(int vk)
@@ -230,12 +345,32 @@ namespace EverythingToolbar.Services
 
             UnhookStartMenuInput(); // Stops the hook thread; no more keys can be recorded
 
+            RecordedKey[] inputs;
+            bool isOpeningFromWindowsKey;
             lock (_stateLock)
             {
-                ReplayRecordedInputs();
+                isOpeningFromWindowsKey = _windowsKeyDeadline != 0;
+                inputs = _recordedInputs.ToArray();
+                _recordedInputs.Clear();
                 _isInterceptingKeys = false;
+                _windowsKeyDeadline = 0;
                 _searchAppHwnd = IntPtr.Zero;
             }
+
+            if (isOpeningFromWindowsKey && !IsOwnWindowInForeground())
+            {
+                Logger.Warn("Another app is in the foreground. Dropping recorded inputs.");
+                return;
+            }
+
+            ReplayInputs(inputs);
+        }
+
+        private static bool IsOwnWindowInForeground()
+        {
+            var foregroundHwnd = NativeMethods.GetForegroundWindow();
+            NativeMethods.GetWindowThreadProcessId(foregroundHwnd, out var processId);
+            return processId == Environment.ProcessId || foregroundHwnd == NativeMethods.FindTaskbarHandle();
         }
 
         private void StartCleanupTimer()
@@ -255,23 +390,32 @@ namespace EverythingToolbar.Services
             ResetHandoverState();
         }
 
-        private void TriggerSearchWindow()
+        private void TriggerSearchWindow(bool immediately = false)
         {
             if (_showSearchUi is not { } showSearchUi)
                 return;
 
             _controller.SearchBoxFocused -= OnAnySearchBoxGotKeyboardFocus;
             _controller.SearchBoxFocused += OnAnySearchBoxGotKeyboardFocus;
-            _dispatcher.BeginInvoke(showSearchUi, DispatcherPriority.Input);
+
+            if (immediately)
+                showSearchUi();
+            else
+                _dispatcher.BeginInvoke(showSearchUi, DispatcherPriority.Input);
         }
 
-        // Must be called while holding _stateLock
-        private void ReplayRecordedInputs()
+        // Must not be called while holding _stateLock: every key sent here goes through the keyboard hooks first
+        private static void ReplayInputs(RecordedKey[] inputs)
         {
-            while (_recordedInputs.Count > 0)
+            foreach (var input in inputs)
             {
-                var input = _recordedInputs.Dequeue();
                 NativeMethods.SendKeybdEvent((byte)input.Vk, 0, input.IsDown ? 0 : KeyeventFKeyup, IntPtr.Zero);
+            }
+
+            // The release of a key can miss the recording, which would leave the key pressed
+            foreach (var key in inputs.GroupBy(input => input.Vk).Where(key => key.Last().IsDown))
+            {
+                NativeMethods.SendKeybdEvent((byte)key.Key, 0, KeyeventFKeyup, IntPtr.Zero);
             }
         }
 
@@ -314,6 +458,7 @@ namespace EverythingToolbar.Services
                 _searchAppHwnd = IntPtr.Zero;
                 _isInterceptingKeys = false;
                 _isNativeSearchActive = false;
+                _windowsKeyDeadline = 0;
             }
 
             RestoreAnimations();

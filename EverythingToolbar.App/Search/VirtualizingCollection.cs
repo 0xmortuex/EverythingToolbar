@@ -67,6 +67,9 @@ namespace EverythingToolbar.App.Search
 
         public bool IsBusy => ItemsProvider.IsBusy;
 
+        // In sync mode, the indexer loads the first page itself
+        public bool IsFirstPageAvailable => !IsAsync || (_pages.TryGetValue(0, out var page) && page != null);
+
         public void UpdateProvider(IItemsProvider<T> newProvider)
         {
             if (ItemsProvider == newProvider)

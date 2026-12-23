@@ -1,0 +1,54 @@
+<Border
+  x:Class="EverythingToolbar.Controls.PowerBar"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:properties="clr-namespace:EverythingToolbar.Properties"
+  Padding="33 8 33 8"
+  BorderBrush="{DynamicResource TabBorder}"
+  BorderThickness="0 1 0 0"
+  Loaded="OnLoaded">
+  <DockPanel>
+    <Button
+      Padding="10 6 10 6"
+      AutomationProperties.Name="{x:Static properties:Resources.PowerMenu}"
+      Click="OpenPowerMenu"
+      Content="&#xE7E8;"
+      DockPanel.Dock="Right"
+      FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+      FontSize="12pt"
+      Style="{DynamicResource TabBarButtonStyle}"
+      ToolTip="{x:Static properties:Resources.PowerMenu}">
+      <Button.ContextMenu>
+        <ContextMenu FontFamily="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}, Path=FontFamily}">
+          <MenuItem
+            Click="OnLockClicked"
+            Header="{x:Static properties:Resources.PowerLock}"
+            Icon="&#xE72E;" />
+          <MenuItem
+            Click="OnSleepClicked"
+            Header="{x:Static properties:Resources.PowerSleep}"
+            Icon="&#xE708;" />
+          <MenuItem
+            Click="OnRestartClicked"
+            Header="{x:Static properties:Resources.PowerRestart}"
+            Icon="&#xE777;" />
+          <MenuItem
+            Click="OnShutDownClicked"
+            Header="{x:Static properties:Resources.PowerShutDown}"
+            Icon="&#xE7E8;" />
+        </ContextMenu>
+      </Button.ContextMenu>
+    </Button>
+    <Ellipse Width="24" Height="24">
+      <Ellipse.Fill>
+        <ImageBrush x:Name="UserPicture" />
+      </Ellipse.Fill>
+    </Ellipse>
+    <TextBlock
+      x:Name="UserDisplayName"
+      Margin="10 0 10 0"
+      VerticalAlignment="Center"
+      Foreground="{DynamicResource TabBarButtonForeground}"
+      TextTrimming="CharacterEllipsis" />
+  </DockPanel>
+</Border>

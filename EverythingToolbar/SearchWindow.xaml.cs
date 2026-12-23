@@ -229,6 +229,10 @@ namespace EverythingToolbar
 
         private void OnHidden()
         {
+            // Shown again while the hide animation was still running
+            if (!_isHiding)
+                return;
+
             _isHiding = false;
 
             // Push outside of screens to hide Windows' closing animation

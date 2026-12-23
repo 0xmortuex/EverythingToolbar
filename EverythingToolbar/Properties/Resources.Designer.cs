@@ -2118,5 +2118,50 @@ namespace EverythingToolbar.Properties {
                 return ResourceManager.GetString("ColorPickerBrightness", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Power.
+        /// </summary>
+        public static string PowerMenu {
+            get {
+                return ResourceManager.GetString("PowerMenu", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Lock.
+        /// </summary>
+        public static string PowerLock {
+            get {
+                return ResourceManager.GetString("PowerLock", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sleep.
+        /// </summary>
+        public static string PowerSleep {
+            get {
+                return ResourceManager.GetString("PowerSleep", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Restart.
+        /// </summary>
+        public static string PowerRestart {
+            get {
+                return ResourceManager.GetString("PowerRestart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Shut down.
+        /// </summary>
+        public static string PowerShutDown {
+            get {
+                return ResourceManager.GetString("PowerShutDown", resourceCulture);
+            }
+        }
     }
 }

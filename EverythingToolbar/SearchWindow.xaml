@@ -34,6 +34,7 @@
         <RowDefinition Height="{DynamicResource SecondGridRowHeight}" />
         <RowDefinition Height="{DynamicResource ThirdGridRowHeight}" />
         <RowDefinition Height="{DynamicResource FourthGridRowHeight}" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
       <Border
@@ -122,6 +123,8 @@
         SearchTerm="{Binding Source={markup:Service {x:Type appsearch:SearchState}}, Path=SearchTerm, Mode=TwoWay}"
         TabIndex="999"
         Visibility="{Binding Source={markup:Service {x:Type services:SearchWindowController}}, Path=IsIconMode, Converter={c:BoolToVisibilityConverter}}" />
+
+      <controls:PowerBar Grid.Row="4" />
     </Grid>
   </Border>
 </controls:AcrylicWindow>

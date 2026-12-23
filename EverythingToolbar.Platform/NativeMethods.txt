@@ -13,6 +13,7 @@ GetWindowThreadProcessId
 SetForegroundWindow
 SetActiveWindow
 AttachThreadInput
+IsHungAppWindow
 GetDpiForWindow
 DwmFlush
 keybd_event

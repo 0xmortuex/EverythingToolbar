@@ -95,7 +95,10 @@ namespace EverythingToolbar.Platform.Helpers
             var foregroundThreadId = PInvoke.GetWindowThreadProcessId(foregroundWindow, out _);
             var targetThreadId = PInvoke.GetWindowThreadProcessId((HWND)handle, out _);
 
-            if (foregroundThreadId != targetThreadId)
+            // Attaching to an app that stopped responding would block us as well
+            var attach = foregroundThreadId != targetThreadId && !PInvoke.IsHungAppWindow(foregroundWindow);
+
+            if (attach)
                 PInvoke.AttachThreadInput(foregroundThreadId, targetThreadId, true);
 
             try
@@ -105,7 +108,7 @@ namespace EverythingToolbar.Platform.Helpers
             }
             finally
             {
-                if (foregroundThreadId != targetThreadId)
+                if (attach)
                     PInvoke.AttachThreadInput(foregroundThreadId, targetThreadId, false);
             }
         }
