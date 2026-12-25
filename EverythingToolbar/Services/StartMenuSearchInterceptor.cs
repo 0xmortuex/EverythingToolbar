@@ -26,6 +26,9 @@ namespace EverythingToolbar.Services
         // Set while a Windows key tap is opening the search window. Keys are held back until this time at most,
         // so a busy UI thread can never block the keyboard for longer.
         private long _windowsKeyDeadline;
+
+        // The same limit for keys typed into the native search
+        private long _nativeSearchDeadline;
         private WINEVENTPROC? _focusedWindowChangedCallback;
         private HWINEVENTHOOK _focusedWindowChangedHookId;
 
@@ -46,7 +49,7 @@ namespace EverythingToolbar.Services
         private const uint KeyeventFExtendedkey = 0x0001;
         private const uint KeyeventFKeyup = 0x0002;
         private const uint WmClose = 0x0010;
-        private const int WindowsKeyTimeoutMs = 1000;
+        private const int HandoverTimeoutMs = 1000;
 
         public StartMenuSearchInterceptor(ISettings settings, SearchWindowController controller)
         {
@@ -215,6 +218,19 @@ namespace EverythingToolbar.Services
 
                     if (!IsPrintableKey(vk))
                         return false;
+
+                    // Only the UI thread removes this hook. When that is late, the keys belong to the app in front.
+                    if (!_isInterceptingKeys)
+                    {
+                        if (NativeMethods.GetForegroundWindow() != _searchAppHwnd)
+                            return false;
+
+                        _nativeSearchDeadline = Environment.TickCount64 + HandoverTimeoutMs;
+                    }
+                    else if (Environment.TickCount64 > _nativeSearchDeadline)
+                    {
+                        return false;
+                    }
                 }
 
                 // Queue keypress for replay in EverythingToolbar
@@ -259,7 +275,7 @@ namespace EverythingToolbar.Services
             }
 
             lock (_stateLock)
-                _windowsKeyDeadline = Environment.TickCount64 + WindowsKeyTimeoutMs;
+                _windowsKeyDeadline = Environment.TickCount64 + HandoverTimeoutMs;
 
             _dispatcher.BeginInvoke(OpenFromWindowsKey, DispatcherPriority.Input);
             return true;
@@ -294,7 +310,7 @@ namespace EverythingToolbar.Services
                 if (_windowsKeyDeadline == 0)
                     return;
 
-                _windowsKeyDeadline = Environment.TickCount64 + WindowsKeyTimeoutMs;
+                _windowsKeyDeadline = Environment.TickCount64 + HandoverTimeoutMs;
                 _isInterceptingKeys = true;
             }
 
