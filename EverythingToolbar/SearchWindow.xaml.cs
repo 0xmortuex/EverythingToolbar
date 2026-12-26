@@ -1,5 +1,6 @@
 ﻿using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -118,6 +119,24 @@ namespace EverythingToolbar
         private void OpenSearchInEverything(object? sender, RoutedEventArgs e)
         {
             _viewModel.OpenSearchInEverything();
+        }
+
+        private async void OpenSearchInFastFind(object sender, RoutedEventArgs e)
+        {
+            // Found through its "App Paths" registry entry, which only works with the shell
+            var startInfo = new ProcessStartInfo("FastFind.exe") { UseShellExecute = true };
+            startInfo.ArgumentList.Add(_viewModel.SearchTerm);
+
+            try
+            {
+                Process.Start(startInfo)?.Dispose();
+            }
+            catch (Win32Exception ex)
+            {
+                await FluentMessageBox
+                    .CreateError(ex.Message, Properties.Resources.MessageBoxErrorTitle)
+                    .ShowDialogAsync();
+            }
         }
 
         internal void Show(ShowOptions options)

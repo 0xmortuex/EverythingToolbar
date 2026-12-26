@@ -11,6 +11,7 @@
   xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
   xmlns:markup="clr-namespace:EverythingToolbar.Markup"
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  xmlns:properties="clr-namespace:EverythingToolbar.Properties"
   xmlns:services="clr-namespace:EverythingToolbar.Services"
   MinWidth="600"
   MinHeight="300"
@@ -46,6 +47,7 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
           <controls:FilterSelector x:Name="FilterSelector" SelectedFilter="{Binding Source={markup:Service {x:Type appsearch:SearchState}}, Path=Filter, Mode=TwoWay}" />
@@ -58,7 +60,19 @@
               Visibility="{Binding Source={markup:Service {x:Type app:ISettings}}, Path=IsShowResultsCount, Converter={c:BoolToVisibilityConverter}}" />
           </Border>
 
-          <controls:SettingsControl Grid.Column="2" />
+          <Button
+            Grid.Column="2"
+            Padding="10 4 10 4"
+            AutomationProperties.Name="{x:Static properties:Resources.OpenInFastFind}"
+            Click="OpenSearchInFastFind"
+            Content="&#xE721;"
+            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+            FontSize="12pt"
+            Foreground="#1A86E0"
+            Style="{DynamicResource TabBarButtonStyle}"
+            ToolTip="{x:Static properties:Resources.OpenInFastFind}" />
+
+          <controls:SettingsControl Grid.Column="3" />
         </Grid>
       </Border>
 

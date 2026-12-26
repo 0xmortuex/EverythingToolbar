@@ -2163,5 +2163,14 @@ namespace EverythingToolbar.Properties {
                 return ResourceManager.GetString("PowerShutDown", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Open in FastFind.
+        /// </summary>
+        public static string OpenInFastFind {
+            get {
+                return ResourceManager.GetString("OpenInFastFind", resourceCulture);
+            }
+        }
     }
 }

@@ -30,6 +30,8 @@ namespace EverythingToolbar.ViewModels
         public int PopupWidth => _settings.PopupWidth;
         public int PopupHeight => _settings.PopupHeight;
 
+        public string SearchTerm => _searchState.SearchTerm;
+
         public void SelectFilterFromIndex(int index) => _searchState.SelectFilterFromIndex(index);
 
         public void OpenSearchInEverything() => _launcher.OpenSearchInEverything(_searchState);

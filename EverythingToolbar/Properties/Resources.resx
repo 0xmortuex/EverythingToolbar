@@ -819,4 +819,7 @@
   <data name="PowerShutDown" xml:space="preserve">
     <value>Shut down</value>
   </data>
+  <data name="OpenInFastFind" xml:space="preserve">
+    <value>Open in FastFind</value>
+  </data>
 </root>
